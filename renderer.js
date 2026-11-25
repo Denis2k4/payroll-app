@@ -3184,31 +3184,61 @@ function wireManageEvents() {
     if (titleEl) titleEl.textContent = `Phiếu lương ${thangNam ? "Tháng " + thangNam : ""}`;
     if (subEl) subEl.textContent = `Mã NV: ${formatMaNV(maNV)}${hoTen ? " · " + hoTen : ""}`;
 
+    let processed = html || "";
+    if (processed.includes("attendance-table") && !processed.includes("attendance-scroll-wrapper")) {
+      processed = processed.replace(
+        /(<table[^>]*class="[^"]*attendance-table[^"]*"[\s\S]*?<\/table>)/i,
+        '<div class="attendance-scroll-wrapper"><table class="attendance-table"'
+      ).replace(
+        /<table class="attendance-table"([\s\S]*?)<\/div>/i,
+        '<table class="attendance-table"$1</div>'
+      );
+      if (!processed.includes("attendance-scroll-wrapper")) {
+        processed = processed.replace(
+          /(<table[^>]*class="[^"]*attendance-table[^"]*"[\s\S]*?<\/table>)/i,
+          '<div class="attendance-scroll-wrapper" style="width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;">$1</div>'
+        );
+      }
+    }
+
     const styledHtml = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <style>
     body {
       margin: 0;
-      padding: 20px;
+      padding: 16px;
       background: #ffffff;
       display: flex;
       justify-content: center;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .wrapper {
       width: 100%;
       max-width: 820px;
     }
+    .attendance-scroll-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-bottom: 8px;
+    }
+    @media (max-width: 768px) {
+      body { padding: 10px; font-size: 11px; }
+      .attendance-table { min-width: 580px; }
+    }
     @media print {
       body { padding: 0; background: #fff; }
       .wrapper { max-width: 100%; }
+      .attendance-scroll-wrapper { overflow: visible; }
+      .attendance-table { min-width: 100%; }
     }
   </style>
 </head>
 <body>
-  <div class="wrapper">${html}</div>
+  <div class="wrapper">${processed}</div>
 </body>
 </html>`;
 
