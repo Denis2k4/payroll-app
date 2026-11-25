@@ -343,16 +343,17 @@ function PayslipCard({
       )}
 
       {/* Buttons */}
-      <div className="flex gap-2">
+      <div className="flex justify-center gap-2">
         <Link
           href={`/dashboard/payslip/${payslip.id}`}
-          className="flex-1 py-2.5 text-center rounded-xl text-sm font-medium transition-all
-            text-white hover:opacity-90 active:scale-95"
+          className="px-8 py-2.5 text-center rounded-xl text-sm font-medium transition-all
+      text-white hover:opacity-90 active:scale-95"
           style={{ background: 'linear-gradient(135deg, #10B981, #059669)' }}
         >
           Xem
         </Link>
-        <button
+      </div>
+      {/* <button
           onClick={onDownload}
           disabled={isDownloading}
           className="flex-1 py-2.5 rounded-xl text-sm font-medium transition-all
@@ -369,8 +370,7 @@ function PayslipCard({
               Đang tải...
             </span>
           ) : 'Tải về'}
-        </button>
-      </div>
+        </button> */}
     </div>
   )
 }
