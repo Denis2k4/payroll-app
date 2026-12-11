@@ -63,7 +63,7 @@ Khi nhập dữ liệu, cần lưu ý:
 
 - `Tổng thu nhập` → Tổng thu nhập (A).
 - `Tổng các khoản khấu trừ` → Tổng khấu trừ (B).
-- `Các khoản khác` → dòng riêng sau tổng khấu trừ.
+- `Truy lĩnh/Các khoản khác` → hiển thị bên dưới `Thưởng KPI` trong mục A (Các khoản được nhận).
 - `Thực nhận` → Tổng thu nhập thực nhận.
 
 Các cột chi tiết vẫn được đọc riêng để hiển thị trên phiếu lương. Vì vậy, cần bảo đảm các cột tổng trong Excel đã chứa kết quả cuối cùng chính xác.

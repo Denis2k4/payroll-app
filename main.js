@@ -226,9 +226,7 @@ function buildTemplateData(nv, tenCongTy, thangNam) {
     thucNhanExcel: formatMoney(nv.thucNhanExcel),
     bangKhoanNhan: renderAmountRows(cacKhoanNhan),
     bangKhoanKhauTru: renderAmountRows(cacKhoanKhauTru),
-    khoanKhacRow: nv.khoanKhac
-      ? `<tr><td>Các khoản khác</td><td class="amount">${formatMoney(nv.khoanKhac)}</td></tr>`
-      : "",
+    khoanKhacRow: "",
     congChuan: formatNumber(nv.congChuan),
     congDiLamThucTe: formatNumber(nv.ngayCongThucTe ?? nv.congDiLamThucTe),
     ngayCongThucTe: formatNumber(nv.ngayCongThucTe),
@@ -273,7 +271,11 @@ function buildTemplateData(nv, tenCongTy, thangNam) {
     hoTroNangNong: formatMoney(
       nv.cacKhoanNhan?.["Hỗ trợ nắng nóng Sky Bar (05-09)"],
     ),
-    khoanKhac: formatMoney(nv.cacKhoanNhan?.["Khoản khác"]),
+    khoanKhac: formatMoney(
+      nv.cacKhoanNhan?.["Truy lĩnh/Các khoản khác"] ??
+        nv.cacKhoanNhan?.["Khoản khác"] ??
+        nv.khoanKhac,
+    ),
     bhxh: formatMoney(nv.cacKhoanKhauTru?.["Bảo hiểm xã hội"]),
     khauTruDiMuonVeSom: formatMoney(
       nv.cacKhoanKhauTru?.["Khấu trừ đi muộn về sớm"],

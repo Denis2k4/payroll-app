@@ -68,9 +68,14 @@ test("logic phiếu lương vẫn lấy các cột tổng trực tiếp từ Exc
   assert.equal(phieu.congClph, 2);
   assert.equal(phieu.congRr, 3);
   assert.equal(phieu.congPh, 11);
+  const khoanNhanKeys = Object.keys(phieu.cacKhoanNhan);
+  const kpiIndex = khoanNhanKeys.indexOf("Thưởng KPI");
+  assert.notEqual(kpiIndex, -1);
+  assert.equal(khoanNhanKeys[kpiIndex + 1], "Truy lĩnh/Các khoản khác");
+  assert.equal(phieu.cacKhoanNhan["Truy lĩnh/Các khoản khác"], 145);
   assert.equal(
     Object.values(phieu.cacKhoanNhan).reduce((sum, value) => sum + value, 0),
-    1270,
+    1415,
   );
   assert.equal(phieu.tongThuNhap, 16);
   assert.equal(
