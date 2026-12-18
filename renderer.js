@@ -11,7 +11,6 @@ let validationRowsByIndex = new Map();
 let searchRenderTimer = null;
 let validationPanelDirty = true;
 let emailHistoryDirty = true;
-let emailHistoryPage = 1;
 let previewHeadInitialized = false;
 let visiblePreviewIndexes = [];
 let previewPage = 1;
@@ -229,16 +228,17 @@ function getPreviewValue(nv, column, sttHienThi) {
     return "";
   }
   const value = nv[column.key];
-  if (column.key === "maNV") return formatMaNV(value);
+  if (column.key === "maNV") return escapeHtml(formatMaNV(value));
   if (column.kind === "money") return dinhDangTien(value);
   if (column.kind === "number") return dinhDangSo(value);
-  return value !== undefined && value !== null ? String(value) : "";
+  return value !== undefined && value !== null ? escapeHtml(String(value)) : "";
 }
 
 // ============================================================
 // BƯỚC 1 - ĐỌC FILE EXCEL & NẠP DỮ LIỆU
 // ============================================================
 async function xuLyDocFileExcel(filePath = null) {
+  if (pdfJobInFlight || emailJobInFlight || portalJobInFlight || $("btnChonExcel").disabled) return;
   const thangNamInput = $("thangNam");
   const thangNamVal = thangNamInput?.value?.trim();
   if (!thangNamVal) {
@@ -291,7 +291,12 @@ async function xuLyDocFileExcel(filePath = null) {
   emailHistory.clear();
   pdfExportedIndexes.clear();
   portalHistory.clear();
-  emailHistoryPage = 1;
+  employeePages.forEach(page => { page.page = 0; });
+  tableFilters.clear();
+  pdfBoPhanFilter = emailBoPhanFilter = "";
+  pdfTrangThaiFilter = emailTrangThaiFilter = "all";
+  for (const id of ["locBoPhanPdf","locBoPhanEmail"]) if ($(id)) $(id).value = "";
+  for (const id of ["locTrangThaiPdf","locTrangThaiEmail"]) if ($(id)) $(id).value = "all";
   sortState.key = null;
   previewPage = 1;
   searchState.query = "";
@@ -340,13 +345,9 @@ async function xuLyDocFileExcel(filePath = null) {
   $("trangThai").textContent = trangThaiParts.join("\n");
 
   populateFilterOptions();
-  renderPreviewTable();
   renderValidationPanel();
-  renderPdfEmployeeTable();
   renderDashboard();
-  renderEmailHistoryTable();
-  renderPortalEmployeeTable();
-  syncAllCheckboxes();
+  capNhatTrangThaiNutXuat();
 
   if (danhSachNhanVien.length > 0) {
     $("mainNavbar").hidden = false;
@@ -1002,7 +1003,7 @@ function renderValidationPanel() {
     }
   }
 
-  if (!tbody) return;
+  if (!tbody || currentTab !== "validation") return;
 
   if (!validationResult) {
     tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">Chưa có dữ liệu kiểm tra. Vui lòng nạp file Excel trước.</td></tr>`;
@@ -1039,6 +1040,7 @@ function renderValidationPanel() {
     });
   }
 
+  rows = pageRows(tbody, rows, renderValidationPanel).rows;
   if (!rows.length) {
     if (validationResult.isClean) {
       tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:36px;font-size:13.5px">
@@ -1057,12 +1059,12 @@ function renderValidationPanel() {
     .map((r) => {
       const hasError = r.issues.some((it) => it.level === "error");
       const badges = r.issues
-        .map((it) => `<span class="badge ${it.level}">${it.message}</span>`)
+        .map((it) => `<span class="badge ${it.level}">${escapeHtml(it.message)}</span>`)
         .join("");
       return `<tr class="${hasError ? "has-error" : "has-warning"}">
         <td style="text-align:center;font-weight:600;color:var(--text-muted)">${r.stt}</td>
-        <td><strong style="color:var(--primary-dark)">${r.maNV || "—"}</strong></td>
-        <td><strong>${r.hoTen || "—"}</strong></td>
+        <td><strong style="color:var(--primary-dark)">${escapeHtml(r.maNV || "—")}</strong></td>
+        <td><strong>${escapeHtml(r.hoTen || "—")}</strong></td>
         <td class="issues-cell">${badges}</td>
         <td style="text-align:center">
           <button type="button" class="row-action-btn secondary btn-xem-dong-preview" data-row-index="${r.rowIndex}" title="Xem dòng này trên bảng Xem trước">
@@ -1166,10 +1168,13 @@ function getFilteredPdfIndexes() {
 }
 
 function renderPdfEmployeeTable() {
+  if (currentTab !== "pdf") return;
   const tbody = $("bangNhanVienPdfBody");
   if (!tbody) return;
 
   const indexes = getFilteredPdfIndexes();
+  updateVisibleSelection("pdf", indexes);
+  const page = pageRows(tbody, indexes, renderPdfEmployeeTable);
   const lblCount = $("soLuongLocPdfLabel");
   if (lblCount) {
     lblCount.textContent = `${indexes.length} / ${danhSachNhanVien.length} nhân viên`;
@@ -1191,17 +1196,17 @@ function renderPdfEmployeeTable() {
     return;
   }
 
-  const rows = indexes.map((index, stt) => {
+  const rows = page.rows.map((index, stt) => {
     const nv = danhSachNhanVien[index];
     const isChecked = selectedIndexes.has(index);
     const daXuat = pdfExportedIndexes.has(index);
 
     return `<tr>
       <td class="chk-col"><input type="checkbox" class="row-chk-pdf" data-index="${index}" ${isChecked ? "checked" : ""}></td>
-      <td>${stt + 1}</td>
-      <td><span class="code-pill">${formatMaNV(nv.maNV) || "—"}</span></td>
-      <td><strong>${nv.hoTen || "—"}</strong></td>
-      <td>${nv.boPhan || "—"}</td>
+      <td>${page.start + stt + 1}</td>
+      <td><span class="code-pill">${escapeHtml(formatMaNV(nv.maNV) || "—")}</span></td>
+      <td><strong>${escapeHtml(nv.hoTen || "—")}</strong></td>
+      <td>${escapeHtml(nv.boPhan || "—")}</td>
       <td style="text-align:right;font-weight:600;color:var(--text)">${dinhDangTien(nv.thucNhan)}</td>
       <td style="text-align:center">${daXuat ? '<span class="badge ok">✓ Đã xuất</span>' : '<span class="badge" style="background:var(--card-bg);border:1px solid var(--border)">Chưa xuất</span>'}</td>
       <td style="text-align:center">
@@ -1374,10 +1379,13 @@ function getFilteredEmailIndexes() {
 }
 
 function renderEmailHistoryTable() {
+  if (currentTab !== "email") return;
   const tbody = $("bangDaChonBody");
   if (!tbody) return;
 
   const indexes = getFilteredEmailIndexes();
+  updateVisibleSelection("email", indexes);
+  const page = pageRows(tbody, indexes, renderEmailHistoryTable);
 
   // Cập nhật mũi tên sắp xếp trên thead
   const thead = $("bangEmailTable")?.querySelector("thead");
@@ -1392,26 +1400,26 @@ function renderEmailHistoryTable() {
 
   if (!indexes.length) {
     tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:24px">Không tìm thấy nhân viên phù hợp bộ lọc.</td></tr>`;
-    if ($("emailHistoryPagination")) $("emailHistoryPagination").hidden = true;
+
     return;
   }
 
-  const rows = indexes.map((index) => {
+  const rows = page.rows.map((index) => {
     const nv = danhSachNhanVien[index];
     const isChecked = selectedIndexes.has(index);
     const su = emailHistory.get(index);
     const trangThai = su
-      ? `<span class="badge ${su.status === "error" ? "error" : su.status === "sending" ? "warning" : "ok"}">${trangThaiGuiEmailLabel[su.status] || ""}</span>${su.status === "error" && su.error ? `<div class="muted small">${su.error}</div>` : ""}`
+      ? `<span class="badge ${su.status === "error" ? "error" : su.status === "sending" ? "warning" : "ok"}">${trangThaiGuiEmailLabel[su.status] || ""}</span>${su.status === "error" && su.error ? `<div class="muted small">${escapeHtml(su.error)}</div>` : ""}`
       : `<span class="badge" style="background:var(--card-bg);border:1px solid var(--border)">Chưa gửi</span>`;
     const thoiGian = su && su.time ? (su.time instanceof Date ? su.time.toLocaleTimeString("vi-VN") : String(su.time)) : "—";
     const coEmail = Boolean(nv.email);
 
     return `<tr>
       <td class="chk-col"><input type="checkbox" class="row-chk-email" data-index="${index}" ${isChecked ? "checked" : ""}></td>
-      <td><span class="code-pill">${formatMaNV(nv.maNV) || "—"}</span></td>
-      <td><strong>${nv.hoTen || "—"}</strong></td>
-      <td>${nv.boPhan || "—"}</td>
-      <td>${nv.email || '<span class="muted">(chưa có email)</span>'}</td>
+      <td><span class="code-pill">${escapeHtml(formatMaNV(nv.maNV) || "—")}</span></td>
+      <td><strong>${escapeHtml(nv.hoTen || "—")}</strong></td>
+      <td>${escapeHtml(nv.boPhan || "—")}</td>
+      <td>${escapeHtml(nv.email || "") || '<span class="muted">(chưa có email)</span>'}</td>
       <td style="text-align:center">${trangThai}</td>
       <td style="font-size:12px;color:var(--text-muted)">${thoiGian}</td>
       <td style="text-align:center">
@@ -1423,7 +1431,7 @@ function renderEmailHistoryTable() {
   });
 
   tbody.innerHTML = rows.join("");
-  if ($("emailHistoryPagination")) $("emailHistoryPagination").hidden = true;
+
 }
 
 function wireEmailHistoryEvents() {
@@ -1581,10 +1589,13 @@ function getFilteredPortalIndexes() {
 }
 
 function renderPortalEmployeeTable() {
+  if (currentTab !== "portal") return;
   const tbody = $("bangNhanVienPortalBody");
   if (!tbody) return;
 
   const indexes = getFilteredPortalIndexes();
+  updateVisibleSelection("portal", indexes);
+  const page = pageRows(tbody, indexes, renderPortalEmployeeTable);
 
   // Cập nhật mũi tên sắp xếp trên thead
   const thead = $("bangPortalTable")?.querySelector("thead");
@@ -1611,22 +1622,22 @@ function renderPortalEmployeeTable() {
     return;
   }
 
-  const rows = indexes.map((index, stt) => {
+  const rows = page.rows.map((index, stt) => {
     const nv = danhSachNhanVien[index];
     const isChecked = selectedIndexes.has(index);
     const portalAccount = `${(nv.maNV || "").trim().toLowerCase()}@hehehr.internal`;
     const hist = portalHistory.get(index);
     const trangThai = hist
-      ? `<span class="badge ${hist.status === "error" ? "error" : hist.status === "uploading" ? "warning" : "ok"}">${portalTrangThaiLabel[hist.status] || ""}</span>${hist.status === "error" && hist.error ? `<div class="muted small">${hist.error}</div>` : ""}`
+      ? `<span class="badge ${hist.status === "error" ? "error" : hist.status === "uploading" ? "warning" : "ok"}">${portalTrangThaiLabel[hist.status] || ""}</span>${hist.status === "error" && hist.error ? `<div class="muted small">${escapeHtml(hist.error)}</div>` : ""}`
       : `<span class="badge" style="background:var(--card-bg);border:1px solid var(--border)">Chưa upload</span>`;
 
     return `<tr>
       <td class="chk-col"><input type="checkbox" class="row-chk-portal" data-index="${index}" ${isChecked ? "checked" : ""}></td>
-      <td style="text-align:center;color:var(--text-muted)">${stt + 1}</td>
-      <td><span class="code-pill">${formatMaNV(nv.maNV) || "—"}</span></td>
-      <td><strong>${nv.hoTen || "—"}</strong></td>
-      <td>${nv.boPhan || "—"}</td>
-      <td><code class="code-pill">${portalAccount}</code></td>
+      <td style="text-align:center;color:var(--text-muted)">${page.start + stt + 1}</td>
+      <td><span class="code-pill">${escapeHtml(formatMaNV(nv.maNV) || "—")}</span></td>
+      <td><strong>${escapeHtml(nv.hoTen || "—")}</strong></td>
+      <td>${escapeHtml(nv.boPhan || "—")}</td>
+      <td><code class="code-pill">${escapeHtml(portalAccount)}</code></td>
       <td style="text-align:center">${trangThai}</td>
       <td style="text-align:center">
         <button class="row-action-btn tertiary upload-portal-one-btn" data-upload-portal-index="${index}" type="button">
@@ -1731,65 +1742,64 @@ function wirePortalTableEvents() {
 // ============================================================
 // ĐỒNG BỘ TRẠNG THÁI CHECKBOX TRÊN TẤT CẢ CÁC TRANG & HEADER
 // ============================================================
+// Each page uses the original indexes so selection and bulk actions span all filtered rows.
+const employeePages = new Map();
+function pageRows(tbody, items, render) {
+  const wrapper = tbody.closest(".table-responsive-wrapper, .table-container") || tbody.closest("table");
+  let state = employeePages.get(tbody.id);
+  if (!state) {
+    const bar = document.createElement("div");
+    bar.className = "table-pagination";
+    bar.innerHTML = '<span></span><div class="table-pagination-actions"><button class="ghost-btn" type="button">← Trước</button><button class="ghost-btn" type="button">Sau →</button></div>';
+    wrapper.after(bar);
+    const [prev, next] = bar.querySelectorAll("button");
+    state = { bar, prev, next, page: 0 };
+    employeePages.set(tbody.id, state);
+    const move = (step) => {
+      state.page += step;
+      render();
+      wrapper.scrollTop = 0;
+    };
+    prev.addEventListener("click", () => move(-1));
+    next.addEventListener("click", () => move(1));
+    const tab = tbody.closest(".tab-page");
+    const reset = () => { state.page = 0; };
+    tab?.addEventListener("input", (event) => {
+      if (event.target.matches("select,input[type=search],input[type=text],input:not([type])")) reset();
+    }, true);
+    tab?.addEventListener("click", (event) => {
+      if (event.target.closest("th.sortable, button[id^=btnReset]")) reset();
+    }, true);
+  }
+  const pages = Math.ceil(items.length / PREVIEW_PAGE_SIZE);
+  state.page = Math.max(0, Math.min(state.page, pages - 1));
+  const start = state.page * PREVIEW_PAGE_SIZE;
+  const rows = items.slice(start, start + PREVIEW_PAGE_SIZE);
+  state.bar.hidden = pages <= 1;
+  state.bar.firstElementChild.textContent = `Hiển thị ${start + 1}–${start + rows.length} / ${items.length}`;
+  state.prev.disabled = state.page === 0;
+  state.next.disabled = state.page >= pages - 1;
+  return { start, rows };
+}
+
+const tableFilters = new Map();
+function updateVisibleSelection(tab, indexes) {
+  tableFilters.set(tab, indexes);
+  const head = $({ pdf: "chkAllPdf", email: "chkAllEmail", portal: "chkAllPortal" }[tab]);
+  if (!head) return;
+  head.disabled = !indexes.length;
+  head.checked = !!indexes.length && indexes.every(i => selectedIndexes.has(i));
+  head.indeterminate = !head.checked && indexes.some(i => selectedIndexes.has(i));
+}
+
 function syncAllCheckboxes() {
   renderSelectionSummary();
   capNhatTrangThaiNutXuat();
-
-  // Đồng bộ tất cả checkbox nhân viên
-  document
-    .querySelectorAll(".row-chk, .row-chk-pdf, .row-chk-email, .row-chk-portal")
-    .forEach((cb) => {
-      const idx = Number(cb.dataset.index);
-      cb.checked = selectedIndexes.has(idx);
-    });
-
-  // Đồng bộ header checkbox Xem trước
-  updateHeadCheckboxState(visiblePreviewIndexes);
-
-  // Đồng bộ header checkbox PDF
-  const chkAllPdf = $("chkAllPdf");
-  if (chkAllPdf) {
-    const filteredPdf = getFilteredPdfIndexes();
-    if (!filteredPdf.length) {
-      chkAllPdf.checked = false;
-      chkAllPdf.indeterminate = false;
-    } else {
-      const allChecked = filteredPdf.every((i) => selectedIndexes.has(i));
-      const someChecked = filteredPdf.some((i) => selectedIndexes.has(i));
-      chkAllPdf.checked = allChecked;
-      chkAllPdf.indeterminate = !allChecked && someChecked;
-    }
-  }
-
-  // Đồng bộ header checkbox Email
-  const chkAllEmail = $("chkAllEmail");
-  if (chkAllEmail) {
-    const filteredEmail = getFilteredEmailIndexes();
-    if (!filteredEmail.length) {
-      chkAllEmail.checked = false;
-      chkAllEmail.indeterminate = false;
-    } else {
-      const allChecked = filteredEmail.every((i) => selectedIndexes.has(i));
-      const someChecked = filteredEmail.some((i) => selectedIndexes.has(i));
-      chkAllEmail.checked = allChecked;
-      chkAllEmail.indeterminate = !allChecked && someChecked;
-    }
-  }
-
-  // Đồng bộ header checkbox Portal
-  const chkAllPortal = $("chkAllPortal");
-  if (chkAllPortal) {
-    const filteredPortal = getFilteredPortalIndexes();
-    if (!filteredPortal.length) {
-      chkAllPortal.checked = false;
-      chkAllPortal.indeterminate = false;
-    } else {
-      const allChecked = filteredPortal.every((i) => selectedIndexes.has(i));
-      const someChecked = filteredPortal.some((i) => selectedIndexes.has(i));
-      chkAllPortal.checked = allChecked;
-      chkAllPortal.indeterminate = !allChecked && someChecked;
-    }
-  }
+  const active = document.querySelector(".tab-page:not([hidden])");
+  active?.querySelectorAll(".row-chk, .row-chk-pdf, .row-chk-email, .row-chk-portal")
+    .forEach(cb => { cb.checked = selectedIndexes.has(Number(cb.dataset.index)); });
+  if (currentTab === "preview") updateHeadCheckboxState(visiblePreviewIndexes);
+  if (tableFilters.has(currentTab)) updateVisibleSelection(currentTab, tableFilters.get(currentTab));
 }
 
 // ============================================================
@@ -2656,6 +2666,7 @@ function renderManageTable() {
 
   if (!tbody) return;
 
+  const page = pageRows(tbody, filtered, renderManageTable);
   if (!filtered.length) {
     tbody.innerHTML = "";
     if (emptyEl && !isLoadingManage) {
@@ -2678,7 +2689,7 @@ function renderManageTable() {
   if (emptyEl) emptyEl.style.display = "none";
 
   let html = "";
-  filtered.forEach((p, idx) => {
+  page.rows.forEach((p, idx) => {
     const isChecked = selectedManageIds.has(p.id);
     const isRevoked = p.status === "revoked";
     const statusBadge = isRevoked
@@ -2710,7 +2721,7 @@ function renderManageTable() {
         <td style="text-align:center;">
           <input type="checkbox" class="chk-manage-item" data-id="${p.id}" ${isChecked ? "checked" : ""} />
         </td>
-        <td style="text-align:center;color:var(--text-muted);font-weight:600">${idx + 1}</td>
+        <td style="text-align:center;color:var(--text-muted);font-weight:600">${page.start + idx + 1}</td>
         <td><strong style="color:var(--primary-dark)">${p.ma_nv}</strong></td>
         <td><strong>${p.ho_ten || p.ma_nv}</strong></td>
         <td>${p.bo_phan || "-"}</td>
@@ -3448,6 +3459,7 @@ function renderAccountsTable() {
 
   // Cập nhật checkbox chọn tất cả
   const chkAll = $("chkAccountsChonTatCa");
+  const page = pageRows(tbody, filtered, renderAccountsTable);
   if (chkAll) {
     if (filtered.length === 0) {
       chkAll.checked = false;
@@ -3499,7 +3511,7 @@ function renderAccountsTable() {
   if (emptyEl) emptyEl.style.display = "none";
 
   let html = "";
-  filtered.forEach((acc, index) => {
+  page.rows.forEach((acc, index) => {
     const isSelected = selectedAccountIds.has(acc.ma_nv);
     const maNV = escapeHtml(formatMaNV(acc.ma_nv));
     const hoTen = escapeHtml(acc.ho_ten || acc.ma_nv);
@@ -3554,7 +3566,7 @@ function renderAccountsTable() {
         <td style="text-align: center;">
           <input type="checkbox" class="chk-account-row" data-manv="${maNV}" ${isSelected ? "checked" : ""} />
         </td>
-        <td style="text-align: center; color: var(--text-muted); font-size: 11.5px;">${index + 1}</td>
+        <td style="text-align: center; color: var(--text-muted); font-size: 11.5px;">${page.start + index + 1}</td>
         <td><strong style="color: var(--primary);">${maNV}</strong></td>
         <td><span style="font-weight: 600;">${hoTen}</span></td>
         <td style="color: var(--text-muted); font-size: 12px;">${boPhan}</td>
